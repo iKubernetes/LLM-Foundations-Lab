@@ -1,6 +1,8 @@
-# AgenticOps实验
+# AgenticOps进阶与实践
 
 本示例是为[马哥教育](https://www.magedu.com)SRE面授班和AI Infra大模型工程实践班提供的课程示例，用于模拟AgenticOps的实践。
+
+![AgenticOps_Arch](./Images/AgenticOps_Arch.svg)
 
 ## 重要提示
 
@@ -11,7 +13,7 @@ git clone -b v1.0 --single-branch \
   https://github.com/iKubernetes/LLM-Foundations-Lab.git
 ```
 
-如果已经仓库当前最新状态，也可以使用如下命令进行检出。
+如果已经克隆了仓库并默认检出Main分支的当前最新状态，也可以使用如下命令进行检出v1.0标签。
 
 ```bash
 cd LLM-Foundations-Lab
