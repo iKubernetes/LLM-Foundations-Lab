@@ -1,0 +1,32 @@
+name: lab-log-agent
+x-agent: &agent
+  image: grafana/alloy:v1.11.3
+  user: "0:0"
+  restart: unless-stopped
+  environment:
+    LAB_HOST: ${LAB_HOST:?set LAB_HOST}
+    LOKI_URL: ${LOKI_URL:?set LOKI_URL}
+    LAB_ENV: ${LAB_ENV:-lab}
+    NGINX_INSTANCE: ${NGINX_INSTANCE:-nginx-01}
+  logging:
+    driver: local
+services:
+  docker-logs:
+    <<: *agent
+    profiles: [docker]
+    command: ["run","--disable-reporting","--storage.path=/state","/etc/alloy/docker.alloy"]
+    volumes:
+      - ./docker.alloy:/etc/alloy/docker.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - docker-state:/state
+  file-logs:
+    <<: *agent
+    profiles: [files]
+    command: ["run","--disable-reporting","--storage.path=/state","/etc/alloy/files.alloy"]
+    volumes:
+      - ./files.alloy:/etc/alloy/files.alloy:ro
+      - ${VLLM_LOG_DIR:-/var/log/vllm}:/logs:ro
+      - file-state:/state
+volumes:
+  docker-state: {}
+  file-state: {}

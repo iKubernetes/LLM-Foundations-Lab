@@ -1,0 +1,24 @@
+local.file_match "vllm" {
+  path_targets = [{
+    __path__ = "/logs/*.log",
+    service_name = "vllm",
+    component = "vllm",
+  }]
+  sync_period = "5s"
+}
+loki.source.file "vllm" {
+  targets = local.file_match.vllm.targets
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+  external_labels = {
+    host = sys.env("LAB_HOST"),
+    env = sys.env("LAB_ENV"),
+    project = "agenticops",
+  }
+  endpoint {
+    url = sys.env("LOKI_URL")
+    batch_wait = "1s"
+  }
+}

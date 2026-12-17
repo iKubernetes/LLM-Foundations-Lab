@@ -1,0 +1,80 @@
+discovery.docker "local" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+}
+
+discovery.relabel "lab" {
+  targets = discovery.docker.local.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label = "component"
+  }
+  rule {
+    source_labels = ["component", "__meta_docker_container_name"]
+    regex = ";/((vllm|sglang)(-[a-zA-Z0-9_.-]+)?)"
+    target_label = "component"
+    replacement = "$1"
+  }
+  rule {
+    source_labels = ["component"]
+    action = "keep"
+    regex = "nginx|nginx-exporter|backend-0[12]|traffic|vllm(-.+)?|sglang(-.+)?|litellm-proxy|open-webui|prometheus-mcp|prometheus|grafana|alertmanager|blackbox-exporter"
+  }
+  rule {
+    source_labels = ["component"]
+    target_label = "service_name"
+  }
+  rule {
+    source_labels = ["component"]
+    regex = "backend-0[12]"
+    target_label = "service_name"
+    replacement = "mock-backend"
+  }
+  rule {
+    source_labels = ["component"]
+    regex = "(backend-0[12])"
+    target_label = "backend"
+  }
+  rule {
+    source_labels = ["component"]
+    regex = "nginx|nginx-exporter|backend-0[12]|traffic"
+    target_label = "nginx_instance"
+    replacement = sys.env("NGINX_INSTANCE")
+  }
+  rule {
+    source_labels = ["component"]
+    regex = "(vllm|sglang)(-.+)?"
+    target_label = "service_name"
+    replacement = "$1"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label = "compose_project"
+  }
+}
+
+discovery.relabel "streams" {
+  targets = []
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label = "stream"
+  }
+}
+loki.source.docker "lab" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.lab.output
+  relabel_rules = discovery.relabel.streams.rules
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+  external_labels = {
+    host = sys.env("LAB_HOST"),
+    env = sys.env("LAB_ENV"),
+    project = "agenticops",
+  }
+  endpoint {
+    url = sys.env("LOKI_URL")
+    batch_wait = "1s"
+  }
+}

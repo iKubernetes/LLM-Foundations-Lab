@@ -1,0 +1,22 @@
+name: lab-loki
+services:
+  init:
+    image: busybox:1.37
+    command: ["chown","10001:10001","/loki"]
+    volumes: ["data:/loki"]
+  loki:
+    image: grafana/loki:3.5.8
+    user: "10001:10001"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["-config.file=/etc/loki/lab.yaml"]
+    restart: unless-stopped
+    ports: ["${LOKI_BIND_IP:?set LOKI_BIND_IP}:3100:3100"]
+    volumes:
+      - ./loki.yaml:/etc/loki/lab.yaml:ro
+      - data:/loki
+    logging:
+      driver: local
+volumes:
+  data: {}

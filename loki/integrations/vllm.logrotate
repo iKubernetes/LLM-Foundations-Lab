@@ -1,0 +1,10 @@
+/var/log/vllm/*.log {
+  daily
+  maxsize 100M
+  missingok
+  notifempty
+  rotate 5
+  compress
+  delaycompress
+  copytruncate
+}
