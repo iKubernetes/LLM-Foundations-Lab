@@ -1,4 +1,14 @@
 - targets:
   - http://nginx.magedu.com
   labels:
-    app: blackbox
+    app: nginx
+    project: agenticops
+
+- targets:
+    - http://nginx.magedu.com/api/users
+    - http://nginx.magedu.com/api/products
+    - http://nginx.magedu.com/api/orders
+  labels:
+    app: mock-backend
+    project: agenticops
+    nginx_instance: nginx-01
