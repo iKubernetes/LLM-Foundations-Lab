@@ -2,6 +2,7 @@ x-prometheus-hosts: &prometheus_hosts
   - "vllm.magedu.com:172.29.0.165"
   - "nginx.magedu.com:172.29.0.133"
   - "www.magedu.com:172.29.0.133"
+  - "dify.magedu.com:172.29.0.165"
 
 services:
   prometheus:
@@ -42,9 +43,7 @@ services:
       - "--storage.path=/alertmanager"
       - "--log.level=debug"
     user: "1000"
-    extra_hosts:
-      - *prometheus_hosts
-      - "dify.magedu.com:172.29.0.165"
+    extra_hosts: *prometheus_hosts
     profiles:
       - alert
     logging:
@@ -80,10 +79,11 @@ services:
     networks:
       - llm-net
 
-  blackbox_exporter:
+  blackbox-exporter:
     image: prom/blackbox-exporter:v0.30.0
+    container_name: blackbox-exporter
     volumes:
-      - ./configs/:/etc/blackboxexporter/
+      - ./blackbox-exporter/conf/:/etc/blackboxexporter/
     command:
       - "--config.file=/etc/blackboxexporter/blackbox.yml"
     extra_hosts: *prometheus_hosts

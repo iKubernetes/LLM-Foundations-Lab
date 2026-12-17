@@ -31,14 +31,6 @@ scrape_configs:
           - "/etc/prometheus/file_sd_targets/vllm-*.yml"   # 服务发现目标文件路径
         refresh_interval: 30s                        # 文件变更检测间隔，无需重启即可生效
 
-scrape_configs:
-
-  - job_name: "vllm"
-    scrape_interval: 10s
-    file_sd_configs:
-      - files:
-          - "/etc/prometheus/file_sd_targets/vllm-*.yml"
-
   - job_name: "nginx"
     scrape_interval: 5s
     file_sd_configs:
