@@ -50,6 +50,23 @@ async def reset():
     return await read()
 
 @api.get("/")
+
+@api.get("/api/")
+async def api_index(request: Request):
+    return {
+        "service": "mock-backend",
+        "instance": name,
+        "version": "1.1.1",
+        "status": "ok",
+        "request_id": request.headers.get("x-request-id"),
+        "endpoints": [
+            "/api/users",
+            "/api/products",
+            "/api/orders"
+        ],
+        "message": "马哥出品，必属精品。"
+    }
+
 @api.get("/healthz")
 async def health():
     return {"instance":name,"status":"ok"}
@@ -96,7 +113,7 @@ async def main():
     start_http_server(9101)
     def server(app,host,port):
         return uvicorn.Server(uvicorn.Config(app,host=host,port=port,access_log=False,limit_concurrency=64)).serve()
-    tasks = [asyncio.create_task(server(*args)) for args in [(api,"0.0.0.0",8000),(admin,"127.0.0.1",9000)]]
+    tasks = [asyncio.create_task(server(*args)) for args in [(api,"0.0.0.0",8080),(admin,"127.0.0.1",9000)]]
     done,pending = await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
         task.cancel()

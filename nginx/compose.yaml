@@ -5,6 +5,7 @@ x-logging: &logging
     max-file: "5"
 
 x-backend: &backend
+  image: ikubernetes/mock-backend:latest # 指定构建后的镜像名称（及可选标签）
   build: ./mock-backend
   restart: unless-stopped
   networks: [backend]
@@ -53,6 +54,7 @@ services:
 
   backend-01:
     <<: *backend
+    container_name: backend-01
     environment:
       INSTANCE_ID: backend-01
       DEFAULT_DELAY_MS: "20"
@@ -61,6 +63,7 @@ services:
 
   backend-02:
     <<: *backend
+    container_name: backend-02
     environment:
       INSTANCE_ID: backend-02
       DEFAULT_DELAY_MS: "30"
