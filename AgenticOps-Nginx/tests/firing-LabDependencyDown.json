@@ -1,0 +1,18 @@
+{
+  "status": "firing",
+  "alerts": [
+    {
+      "labels": {
+        "project": "agenticops",
+        "nginx_instance": "nginx-01",
+        "severity": "warning",
+        "alertname": "LabDependencyDown",
+        "instance": "nginx.magedu.com:9201",
+        "backend": "backend-01",
+        "job": "mock-backend"
+      },
+      "status": "firing",
+      "fingerprint": "ab0123456789afed"
+    }
+  ]
+}

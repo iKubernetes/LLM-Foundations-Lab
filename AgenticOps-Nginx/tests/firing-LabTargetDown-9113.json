@@ -1,0 +1,17 @@
+{
+  "status": "firing",
+  "alerts": [
+    {
+      "labels": {
+        "project": "agenticops",
+        "nginx_instance": "nginx-01",
+        "severity": "warning",
+        "alertname": "LabTargetDown",
+        "instance": "nginx.magedu.com:9113",
+        "job": "nginx"
+      },
+      "status": "firing",
+      "fingerprint": "ab0123456789afed"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# 合并片段，勿覆盖原文件。子路由置于其他通配子路由之前，保留原 route.receiver 和 receivers。
+route:
+  routes:
+    - receiver: nginx-diagnosis
+      matchers:
+        - 'project="agenticops"'
+        - 'alertname=~"LabTargetDown|LabNginxScrapeFailed|LabBackendUnready|LabDependencyDown|LabHighLatency|LabHighErrors"'
+      group_by: [alertname, instance, nginx_instance, backend]
+      continue: false
+receivers:
+  - name: nginx-diagnosis
+    webhook_configs:
+      - url: "https://replace.invalid/dify-production-webhook"
+        send_resolved: true
