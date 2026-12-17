@@ -1,0 +1,52 @@
+groups:
+- name: nginx-lab
+  interval: 15s
+  rules:
+  - alert: LabTargetDown
+    expr: up{job=~"nginx|mock-backend",project="agenticops"} == 0
+    labels:
+      severity: warning
+      project: agenticops
+    annotations:
+      summary: 采集目标不可达 · {{ $labels.instance }}
+    for: 30s
+  - alert: LabNginxScrapeFailed
+    expr: nginx_up{job="nginx",project="agenticops"} == 0
+    labels:
+      severity: warning
+      project: agenticops
+    annotations:
+      summary: Exporter 无法读取状态页 · {{ $labels.instance }}
+    for: 30s
+  - alert: LabBackendUnready
+    expr: mock_backend_ready{project="agenticops"} == 0
+    labels:
+      severity: warning
+      project: agenticops
+    annotations:
+      summary: 后端未就绪 · {{ $labels.instance }}
+    for: 30s
+  - alert: LabDependencyDown
+    expr: mock_dependency_up{project="agenticops"} == 0
+    labels:
+      severity: warning
+      project: agenticops
+    annotations:
+      summary: 模拟依赖不可用 · {{ $labels.instance }}
+    for: 30s
+  - alert: LabHighLatency
+    expr: histogram_quantile(0.95, sum by (le, instance, backend, nginx_instance) (rate(mock_http_request_duration_seconds_bucket{project="agenticops"}[2m]))) > 1
+    labels:
+      severity: warning
+      project: agenticops
+    annotations:
+      summary: 后端 P95 超过 1 秒 · {{ $labels.instance }}
+    for: 30s
+  - alert: LabHighErrors
+    expr: sum by (instance, backend, nginx_instance) (rate(mock_http_requests_total{project="agenticops",status=~"5.."}[2m])) / sum by (instance, backend, nginx_instance) (rate(mock_http_requests_total{project="agenticops"}[2m])) > 0.1
+    labels:
+      severity: warning
+      project: agenticops
+    annotations:
+      summary: 后端 5xx 超过 10% · {{ $labels.instance }}
+    for: 30s
