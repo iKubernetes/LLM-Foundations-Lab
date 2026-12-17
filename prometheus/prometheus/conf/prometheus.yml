@@ -31,11 +31,31 @@ scrape_configs:
           - "/etc/prometheus/file_sd_targets/vllm-*.yml"   # 服务发现目标文件路径
         refresh_interval: 30s                        # 文件变更检测间隔，无需重启即可生效
 
+  # ------ Nginx Exporter ------
   - job_name: "nginx"
+
     scrape_interval: 5s
+    scrape_timeout: 3s
+
+    metrics_path: /metrics
+
     file_sd_configs:
       - files:
           - "/etc/prometheus/file_sd_targets/nginx-*.yml"
+        refresh_interval: 30s
+
+  # ------ Mock Backend 应用指标 ------
+  - job_name: "mock-backend"
+
+    scrape_interval: 5s
+    scrape_timeout: 3s
+
+    metrics_path: /metrics
+
+    file_sd_configs:
+      - files:
+          - "/etc/prometheus/file_sd_targets/mock-backend-*.yml"
+        refresh_interval: 30s
 
   - job_name: "blackbox-http"
     scrape_interval: 10s

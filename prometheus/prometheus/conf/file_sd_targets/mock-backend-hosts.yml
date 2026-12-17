@@ -1,0 +1,27 @@
+# Mock Backend 01
+
+- targets:
+    - "nginx.magedu.com:9201"
+
+  labels:
+    env: "lab"
+    project: "agenticops"
+    service: "mock-backend"
+    component: "backend"
+    nginx_instance: "nginx-01"
+    backend: "backend-01"
+    host: "nginx.magedu.com"
+
+# Mock Backend 02
+
+- targets:
+    - "nginx.magedu.com:9202"
+
+  labels:
+    env: "lab"
+    project: "agenticops"
+    service: "mock-backend"
+    component: "backend"
+    nginx_instance: "nginx-01"
+    backend: "backend-02"
+    host: "nginx.magedu.com"

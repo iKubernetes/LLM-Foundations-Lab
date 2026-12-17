@@ -1,0 +1,12 @@
+# Nginx Prometheus Exporter
+
+- targets:
+    - "nginx.magedu.com:9113"
+
+  labels:
+    env: "lab"
+    project: "agenticops"
+    service: "nginx"
+    component: "nginx-exporter"
+    nginx_instance: "nginx-01"
+    host: "nginx.magedu.com"
