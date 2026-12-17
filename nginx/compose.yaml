@@ -1,0 +1,81 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-backend: &backend
+  build: ./mock-backend
+  restart: unless-stopped
+  networks: [backend]
+  logging: *logging
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz',timeout=2)"]
+    interval: 10s
+    timeout: 3s
+    retries: 3
+
+services:
+  nginx:
+    networks: [backend, monitoring]
+    image: ${NGINX_IMAGE}
+    restart: unless-stopped
+    volumes:
+      - ./conf.d:/etc/nginx/conf.d:ro
+      - ./html:/usr/share/nginx/html:ro
+    ports:
+      - "${HTTP_PORT}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 30s
+    logging: *logging
+    labels:
+      com.mageedu.service: nginx
+      com.mageedu.project: agenticops
+
+  nginx-exporter:
+    networks: [monitoring]
+    image: ${EXPORTER_IMAGE}
+    restart: unless-stopped
+    command:
+      - --nginx.scrape-uri=http://nginx:8080/stub_status
+      - --nginx.timeout=3s
+    ports:
+      - "${EXPORTER_BIND_IP:?set EXPORTER_BIND_IP}:${EXPORTER_PORT}:9113"
+    logging: *logging
+    labels:
+      com.mageedu.service: nginx-exporter
+      com.mageedu.project: agenticops
+
+  backend-01:
+    <<: *backend
+    environment:
+      INSTANCE_ID: backend-01
+      DEFAULT_DELAY_MS: "20"
+    ports:
+      - "${EXPORTER_BIND_IP:?set EXPORTER_BIND_IP}:${METRICS_01}:9101"
+
+  backend-02:
+    <<: *backend
+    environment:
+      INSTANCE_ID: backend-02
+      DEFAULT_DELAY_MS: "30"
+    ports:
+      - "${EXPORTER_BIND_IP:?set EXPORTER_BIND_IP}:${METRICS_02}:9101"
+
+  traffic:
+    profiles: [traffic]
+    image: python:3.12-slim
+    networks: [backend]
+    volumes:
+      - ./scripts/traffic.py:/traffic.py:ro
+    command: ["python", "-u", "/traffic.py"]
+    logging: *logging
+
+networks:
+  backend: {}
+  monitoring: {}

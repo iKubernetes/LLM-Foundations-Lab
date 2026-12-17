@@ -1,0 +1,20 @@
+# 合并到远端 prometheus.yml，已有 scrape_configs 时只追加列表项
+scrape_configs:
+  - job_name: nginx
+    scrape_interval: 15s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ["192.168.10.21:9113"]
+        labels:
+          environment: lab
+          project: agenticops
+          service: nginx
+          nginx_instance: nginx-01
+  - job_name: mock-backend
+    scrape_interval: 15s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ["192.168.10.21:9201"]
+        labels: {project: agenticops, environment: lab, nginx_instance: nginx-01, backend: backend-01}
+      - targets: ["192.168.10.21:9202"]
+        labels: {project: agenticops, environment: lab, nginx_instance: nginx-01, backend: backend-02}
