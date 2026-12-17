@@ -143,4 +143,6 @@ flowchart LR
 docker compose up --profile alert -d
 ```
 
+AlertManager的告警分流配置：
 
+<img src="./images/alertmanager_routes.svg" alt="alertmanager_routes" style="zoom:25%;" />
