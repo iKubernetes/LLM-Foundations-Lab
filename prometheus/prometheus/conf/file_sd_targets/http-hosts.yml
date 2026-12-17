@@ -1,0 +1,4 @@
+- targets:
+  - http://nginx.magedu.com
+  labels:
+    app: blackbox
