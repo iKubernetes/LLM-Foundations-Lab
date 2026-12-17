@@ -82,6 +82,17 @@ services:
     networks:
       - llm-net
 
+  blackbox_exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    volumes:
+      - ./configs/:/etc/blackboxexporter/
+    command:
+      - '--config.file=/etc/blackboxexporter/blackbox.yml'
+    networks:
+      - monitoring
+    ports:
+      - 9115:9115
+
 networks:
   llm-net:
     driver: bridge

@@ -28,5 +28,41 @@ scrape_configs:
     metrics_path: /metrics
     file_sd_configs:
       - files:
-          - "/etc/prometheus/file_sd_targets/*.yml"   # 服务发现目标文件路径
+          - "/etc/prometheus/file_sd_targets/vllm-*.yml"   # 服务发现目标文件路径
         refresh_interval: 30s                        # 文件变更检测间隔，无需重启即可生效
+
+scrape_configs:
+
+  - job_name: "vllm"
+    scrape_interval: 10s
+    file_sd_configs:
+      - files:
+          - "/etc/prometheus/file_sd_targets/vllm-*.yml"
+
+  - job_name: "nginx"
+    scrape_interval: 5s
+    file_sd_configs:
+      - files:
+          - "/etc/prometheus/file_sd_targets/nginx-*.yml"
+
+  - job_name: "blackbox-http"
+    scrape_interval: 10s
+    scrape_timeout: 8s
+    metrics_path: /probe
+
+    params:
+      module: [http_2xx]
+
+    file_sd_configs:
+      - files:
+          - "/etc/prometheus/file_sd_targets/http-*.yml"
+
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+
+      - source_labels: [__param_target]
+        target_label: instance
+
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
