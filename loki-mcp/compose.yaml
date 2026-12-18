@@ -1,0 +1,41 @@
+x-loki-hosts: &loki_hosts
+  - "vllm.magedu.com:172.29.0.165"
+  - "nginx.magedu.com:172.29.0.133"
+  - "loki.magedu.com:172.29.0.133"
+  - "www.magedu.com:172.29.0.133"
+  - "dify.magedu.com:172.29.0.165"
+
+name: lab-talkops-loki
+services:
+  loki-mcp:
+    image: talkopsai/loki-mcp-server:0.2.1
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8770:8770"
+    environment:
+      MCP_TRANSPORT: http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8770"
+      MCP_PATH: /mcp
+      MCP_TOOLSETS: discovery,query
+      MCP_ALLOW_WRITE: "false"
+      K8S_ENABLED: "false"
+      LOKI_URL: ${LOKI_URL:?set Loki base URL}
+      LOKI_TIMEOUT: "15"
+      LOKI_MAX_LOG_LIMIT: "30"
+      LOKI_MAX_TIME_WINDOW_HOURS: "1"
+      LOKI_MAX_QUERY_BYTES: "100000000"
+      LAB_ENV: ${LAB_ENV:-lab}
+      LAB_HOST: ${LAB_HOST:?set log host}
+      NGINX_INSTANCE: ${NGINX_INSTANCE:-nginx-01}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    extra_hosts: *loki_hosts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8770),3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    logging:
+      driver: local
