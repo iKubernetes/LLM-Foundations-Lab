@@ -1,4 +1,4 @@
-# TalkOps Loki MCP 0.2.1
+# TalkOps Loki MCP
 
 本目录负责把现有 Loki 的查询能力接入 Dify。调用路径为 Dify → TalkOps MCP → Loki。Grafana 可用于核对结果，查询过程不经过 Grafana。
 
@@ -34,6 +34,6 @@ docker compose exec -T loki-mcp python smoke.py
 
 ## 3　连接 Dify 1.21.0
 
-在工具页新增 HTTP MCP 服务，命名 talkops-loki，标识 talkops_loki，URL 填 http://172.29.0.165:8770/mcp 。端口改动后相应更新。确保 Dify 的实际请求出口可达该地址。刷新工具，复制原 Workflow，在 Agent 保留 Prometheus 工具，先只绑定 loki_query_range 与 loki_query_instant。配置示例见 [Dify.md](Dify.md)。原自定义工具 query_logs、query_log_metrics、get_request_logs 不能原样复用。不要同时绑定两套日志工具。
+在工具页新增 HTTP MCP 服务，命名 talkops-loki，标识 talkops_loki，URL 填 http://172.29.0.133:8770/mcp 。端口改动后相应更新。确保 Dify 的实际请求出口可达该地址。刷新工具，复制原 Workflow，在 Agent 保留 Prometheus 工具，先只绑定 loki_query_range 与 loki_query_instant。配置示例见 [Dify.md](Dify.md)。原自定义工具 query_logs、query_log_metrics、get_request_logs 不能原样复用。不要同时绑定两套日志工具。
 
 服务端只开 discovery,query，关闭写入和 Kubernetes。本地 0.2.1 实测注册 9 个工具，完整列表见 smoke.py。Compose 设置 30 行、1 小时时窗、100 MB 预估扫描量。范围查询的索引预估失败时上游可能继续执行，不能把这些参数当成所有工具的强制资源配额。建议 Agent 单次 5 至 10 行。
