@@ -1,9 +1,18 @@
+x-loki-hosts: &loki_hosts
+  - "vllm.magedu.com:172.29.0.165"
+  - "nginx.magedu.com:172.29.0.133"
+  - "loki.magedu.com:172.29.0.133"
+  - "www.magedu.com:172.29.0.133"
+  - "dify.magedu.com:172.29.0.165"
+
 name: lab-loki
 services:
   init:
     image: busybox:1.37
     command: ["chown","10001:10001","/loki"]
-    volumes: ["data:/loki"]
+    volumes: ["./data:/loki"]
+    networks:
+      - loki-net
   loki:
     image: grafana/loki:3.5.8
     user: "10001:10001"
@@ -12,11 +21,16 @@ services:
         condition: service_completed_successfully
     command: ["-config.file=/etc/loki/lab.yaml"]
     restart: unless-stopped
-    ports: ["${LOKI_BIND_IP:?set LOKI_BIND_IP}:3100:3100"]
+    ports: ["3100:3100"]
+    extra_hosts: *loki_hosts
     volumes:
       - ./loki.yaml:/etc/loki/lab.yaml:ro
-      - data:/loki
+      - ./data:/loki
+    networks:
+      - loki-net
     logging:
       driver: local
-volumes:
-  data: {}
+
+networks:
+  loki-net:
+    driver: bridge

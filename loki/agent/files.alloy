@@ -8,7 +8,7 @@ local.file_match "vllm" {
 }
 loki.source.file "vllm" {
   targets = local.file_match.vllm.targets
-  forward_to = [loki.write.central.receiver]
+  forward_to = [loki.relabel.roles.receiver]
 }
 
 loki.write "central" {
@@ -20,5 +20,19 @@ loki.write "central" {
   endpoint {
     url = sys.env("LOKI_URL")
     batch_wait = "1s"
+  }
+}
+
+loki.relabel "roles" {
+  forward_to = [loki.write.central.receiver]
+  rule {
+    target_label = "model_role"
+    replacement = "other"
+  }
+  rule {
+    source_labels = ["filename"]
+    regex = "/logs/(llm|embedding|reranker)[.]log"
+    target_label = "model_role"
+    replacement = "$1"
   }
 }

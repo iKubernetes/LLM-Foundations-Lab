@@ -1,3 +1,10 @@
+x-loki-hosts: &loki_hosts
+  - "vllm.magedu.com:172.29.0.165"
+  - "nginx.magedu.com:172.29.0.133"
+  - "loki.magedu.com:172.29.0.133"
+  - "www.magedu.com:172.29.0.133"
+  - "dify.magedu.com:172.29.0.165"
+
 name: lab-log-agent
 x-agent: &agent
   image: grafana/alloy:v1.11.3
@@ -5,16 +12,20 @@ x-agent: &agent
   restart: unless-stopped
   environment:
     LAB_HOST: ${LAB_HOST:?set LAB_HOST}
-    LOKI_URL: ${LOKI_URL:?set LOKI_URL}
+    LOKI_URL: ${LOKI_BASE:?set LOKI_BASE}/loki/api/v1/push
+    DOCKER_SERVICES: ${DOCKER_SERVICES:?set DOCKER_SERVICES}
+    COMPOSE_PROJECT_FILTER: "${COMPOSE_PROJECT_FILTER:?set project filter}"
     LAB_ENV: ${LAB_ENV:-lab}
     NGINX_INSTANCE: ${NGINX_INSTANCE:-nginx-01}
   logging:
     driver: local
+
 services:
   docker-logs:
     <<: *agent
     profiles: [docker]
     command: ["run","--disable-reporting","--storage.path=/state","/etc/alloy/docker.alloy"]
+    extra_hosts: *loki_hosts
     volumes:
       - ./docker.alloy:/etc/alloy/docker.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -23,6 +34,7 @@ services:
     <<: *agent
     profiles: [files]
     command: ["run","--disable-reporting","--storage.path=/state","/etc/alloy/files.alloy"]
+    extra_hosts: *loki_hosts
     volumes:
       - ./files.alloy:/etc/alloy/files.alloy:ro
       - ${VLLM_LOG_DIR:-/var/log/vllm}:/logs:ro

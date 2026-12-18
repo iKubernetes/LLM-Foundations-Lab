@@ -6,6 +6,11 @@ discovery.docker "local" {
 discovery.relabel "lab" {
   targets = discovery.docker.local.targets
   rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    action = "keep"
+    regex = sys.env("COMPOSE_PROJECT_FILTER")
+  }
+  rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     target_label = "component"
   }
@@ -18,7 +23,7 @@ discovery.relabel "lab" {
   rule {
     source_labels = ["component"]
     action = "keep"
-    regex = "nginx|nginx-exporter|backend-0[12]|traffic|vllm(-.+)?|sglang(-.+)?|litellm-proxy|open-webui|prometheus-mcp|prometheus|grafana|alertmanager|blackbox-exporter"
+    regex = sys.env("DOCKER_SERVICES")
   }
   rule {
     source_labels = ["component"]
