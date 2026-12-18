@@ -140,7 +140,7 @@ flowchart LR
 
 ```
 # 启动服务，包括带有profile的alertmanager
-docker compose up --profile alert -d
+docker compose --profile alert up -d
 ```
 
 AlertManager的告警分流配置：
