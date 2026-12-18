@@ -1,49 +1,298 @@
-# Nginx 与 Mock Backend 自动诊断 ｜ Dify 1.17.1
+# Nginx 与 Mock Backend 自动诊断
 
-基准为 iKubernetes/LLM-Foundations-Lab 提交 e1cececb，沿用 dify-workflow/vLLM-Diagnosis-Dify-1.17.1-Enhanced-v2.yml 的 DSL 0.7.0、Webhook、内联 Agent 和插件结构。仅导入 Nginx-Mock-Diagnosis-Dify-1.17.1.yml。其余文件供绑定、分流和测试使用。
+本文配合本目录中的 Classic Agent 和 New Agent 工作流使用。两个版本共用相同的告警筛选逻辑，任选一个发布即可。以下步骤以 Dify 1.21.0 的对应版本的 DSL 为例，仅使用 Prometheus MCP 取证，故障恢复由实验人员执行。
 
-## 1 · 导入与绑定
+验证分两步。先让一个后端进入未就绪状态，确认告警能自动触发诊断。再分别模拟应用处理缓慢和下游依赖缓慢，检查 Agent 能否根据指标解释同一告警的不同成因。
 
-1. 在 Dify 创建知识库或复用已有 Nginx 库。仅导入 knowledge 目录的十份 Markdown，避免重复导入。用支持中文的嵌入模型，建议父子分段保留完整文档上下文。检索 LabHighLatency 应出现 RB-008 与 RB-010。
-2. 从 DSL 创建独立工作流。选择知识检索节点，绑定该库并保存。dataset_ids 特意留空，沿用 top_k=5。若无法命中，检查索引状态和阈值。
-3. 打开 Agent 检查 OpenAI API Compatible 提供方的 qwen3 别名，必要时改选现有支持工具调用的模型。确认已有 prometheus-mcp 连接绑定 query、range_query、list_targets、list_rules、list_alerts 五项只读工具。若实例标识不同，在 Agent 中重新选择。先单测 query，执行 up{project="agenticops",job=~"nginx|mock-backend"} 应出现三个目标。Blackbox 也带 project 标签，单按 project 过滤可能超过三条。
-4. 核对归一化节点。默认 nginx_instance=nginx-01，域名 nginx.magedu.com，端口 9113、9201、9202。与仓库 File SD 一致。如果改用 IP 或增加实例，同步修改 targets 白名单、选择器和知识库。高延迟和高错误率告警可能没有 job，已做兼容。
-5. 保持 Webhook 原始请求体变量 _webhook_raw。先启动调试监听，再向调试 URL 发送样例。发布后复制生产 URL。只允许可信 Alertmanager 访问，禁止将真实触发地址提交到公开仓库。
+> 仅在隔离的教学环境中操作。停止 Nginx 会中断入口流量。每次只注入一种故障，确认告警恢复后再开始下一轮。
 
-## 2 · 测试与验收
+## 一、检查工作流和告警路由
 
-从解压目录运行。示例仅测试触发链路，不会改变业务状态，不会伪造历史时间。没有正在发生的故障时，正确结果应指出当前指标不支持告警或无法复核。
+1. 导入 DSL，绑定支持工具调用的模型和 Prometheus MCP。确认 Agent 可以调用 `query`、`range_query`、`list_targets`、`list_rules`、`list_alerts`。
+2. 将 [Runbook 文档](../../nginx-runbooks/knowledge/) 导入知识库，在「检索 Runbook」节点绑定该库。实验操作说明无需导入。
+3. 发布工作流，把 Webhook 触发器的**正式地址**填入 [Alertmanager 配置](../../prometheus/alertmanager/conf/alertmanager.yml) 的 Nginx receiver。启用 `send_resolved: true`，检查配置并重新加载。不要使用包含 `webhook-debug` 的临时地址，也不要把实际 Webhook 密钥提交到仓库。
+4. 在 Prometheus 的 Targets 页面确认采集正常，在 Rules 页面确认已加载实验规则。检查 Alertmanager 路由是否将 `diagnosis_target="nginx"` 的告警发往上述 receiver。
 
-```sh
-curl -i -X POST "$DIFY_TEST_WEBHOOK" -H 'Content-Type: application/json' --data-binary @tests/firing-LabHighLatency.json
+### 核对每条告警的标签
+
+R1 版 Code 节点逐条读取 `alerts[].labels`。每条告警都需要包含 `alertname`、`instance`、`project="agenticops"` 和 `nginx_instance="nginx-01"`。只在 `commonLabels` 中提供这些字段无法通过筛选。
+
+| 对象           | 默认 instance         | job          | backend    |
+| -------------- | --------------------- | ------------ | ---------- |
+| Nginx Exporter | nginx.magedu.com:9113 | nginx        | —          |
+| 后端 1         | nginx.magedu.com:9201 | mock-backend | backend-01 |
+| 后端 2         | nginx.magedu.com:9202 | mock-backend | backend-02 |
+
+若告警包含 `job`、`backend` 或 `diagnosis_target`，其值也要与目标匹配。若采集目标使用 IP 或其他域名，请同步检查 Code 节点的 `targets` 映射、探针地址和 PromQL 标签。聚合规则也要保留筛选所需的标签。
+
+
+
+## 二、手动触发测试
+
+可以使用 `curl` 模拟 AlertManager 向 Dify Webhook 发送一条 `LabHighLatency` 告警，以验证整个 Classic Agent Workflow 的工作闭环。
+
+### **1. 手动模拟 firing 告警**
+
+首先，在 Dify 的 Workflow 编辑页面启动测试运行，使 Webhook Debug 处于监听状态。然后在能够访问 Dify 的主机上执行（注意将如下命令中的Webhook地址替换为你的workflow实际的测试地址）：
+
+```
+curl -i -X POST \
+  'http://172.29.0.165/triggers/webhook-debug/vyZsEe2QSziDHj47Bayp8GW6' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "version": "4",
+    "receiver": "dify-nginx",
+    "status": "firing",
+    "groupLabels": {
+      "alertname": "LabHighLatency"
+    },
+    "commonLabels": {
+      "alertname": "LabHighLatency",
+      "severity": "warning",
+      "project": "agenticops"
+    },
+    "commonAnnotations": {
+      "summary": "Mock Backend P95 latency is too high"
+    },
+    "alerts": [
+      {
+        "status": "firing",
+        "labels": {
+          "alertname": "LabHighLatency",
+          "severity": "warning",
+          "project": "agenticops",
+          "job": "mock-backend",
+          "backend": "backend-01",
+          "nginx_instance": "nginx-01"
+        },
+        "annotations": {
+          "summary": "Backend high latency",
+          "description": "Backend P95 latency exceeds the threshold."
+        },
+        "startsAt": "'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "fingerprint": "manual-test-001"
+      }
+    ]
+  }'
 ```
 
-异步 HTTP 200 仅表示收到事件。到 Dify 运行历史看 Agent 工具轨迹及结束节点 text。alert_text 保留选中的事件和查询计划，计划不等于已取证。若输入只有 resolved 或未知事件，结束节点只有 status 和 alert_text，模型调用次数应为零。逐次重新监听再发送。可在本地使用 Python 3 与 PyYAML 运行 python tests/verify.py，安装 promql-parser 后额外检查表达式。
+### **2. 预期 Workflow 执行过程**
 
-|入口|关键验收|
-|---|---|
-|LabTargetDown|9113 对应 RB-002，9201/9202 对应 RB-003。区分指标不可达与服务退出|
-|LabNginxScrapeFailed|RB-001/002，对照 up、nginx_up、首页和业务探测|
-|LabBackendUnready|RB-004，区分未就绪与业务失败|
-|LabHighErrors|RB-007/009，对照各后端状态码及依赖信号|
-|LabHighLatency|RB-008/010，要求同时给出完成量、应用及依赖 P95|
-|LabDependencyDown|RB-009/007，区分模拟依赖与真实数据库|
+<img src="./images/workflow_running.png" alt="workflow_running" style="zoom:75%;" />
 
-## 3 · Alertmanager 分流
+### **3. 重点检查的内容**
 
-将 alertmanager.merge.yml 的 route.routes 合并到 prometheus/alertmanager/conf/alertmanager.yml 现有 route 下，新增 receiver 追加到原 receivers 列表。用生产 Webhook 替换占位符。保留原默认 dify-webhook 给 vLLM，避免重复顶层键。现有配置中没有按项目分流，不能仅导入 DSL 就期待自动收到事件。核对实际挂载路径后在仓库 prometheus/ 执行：
+| 节点           | 验收标准                  |
+| -------------- | ------------------------- |
+| Webhook        | 成功接收 JSON             |
+| Code           | 正确解析告警并生成 PromQL |
+| IF-ELSE        | 进入 firing 分支          |
+| RAG            | 召回相关 Runbook          |
+| Agent          | 成功进行 Function Calling |
+| Prometheus MCP | 返回真实监控指标          |
+| Output         | 成功生成完整诊断报告      |
 
-```sh
-docker compose exec alertmanager amtool check-config /etc/alertmanager/alertmanager.yml &&
-docker compose kill -s SIGHUP alertmanager
+**特别注意：** 上述命令只是模拟发送告警，并没有实际制造 Backend 高延迟故障。如果当前 Backend 运行正常，Agent 应当根据 Prometheus 返回的真实数据，报告当前未发现高延迟证据，而不是直接认定故障存在。这恰好也可以验证 Agent 是否具备基于证据进行诊断的能力，以及是否存在幻觉。
+
+另外，测试地址属于 `webhook-debug`，而非正式发布后的 Webhook 地址。
+
+## 三、建立正常基线
+
+以下命令从仓库根目录开始执行。切换到 `nginx/` 后，后续所有 Shell 命令均在该目录下运行。
+
+```bash
+cd nginx
+docker compose ps
+sh scripts/check.sh
+sh scripts/status.sh
+sh scripts/traffic.sh start
 ```
 
-触发后核对 receiver 为 nginx-diagnosis、触发时间与指纹，恢复后确认 resolved。需要撤回时删除新增子路由和接收器，重新检查、重载。此版本不做跨次去重，也不向外部平台主动发送报告。
+可在另一个终端的同一目录运行 `sh scripts/traffic.sh logs` 观察请求。持续发送业务流量约两分钟，确保两个后端都有请求样本。缺少请求时，延迟和错误率告警可能无法触发。
 
-## 4 · 在隔离实验中做对照
+在 Prometheus 查询页面分别执行以下表达式。正常情况下三个采集目标的值均为 1，两个后端均已就绪。
 
-在仓库 nginx/ 执行 sh scripts/traffic.sh start，等待约两分钟。执行 sh scripts/inject-fault.sh backend-01 slow 300，观察 LabHighLatency 及同实例依赖延迟。等自动恢复并跨过完整两分钟窗口后，执行 sh scripts/inject-fault.sh backend-01 db-slow 300。两次告警名称相同，第二次依赖 P95 应同步升高。探针的 5 秒超时与代理超时接近，状态码 0 不能视作 504。恢复后执行 sh scripts/traffic.sh stop。只有教师在实验机发起演练，工作流没有任何变更工具。
+```promql
+up{project="agenticops",nginx_instance="nginx-01",job=~"nginx|mock-backend"}
+```
 
-## 边界
+```promql
+mock_backend_ready{job="mock-backend",nginx_instance="nginx-01"}
+```
 
-单次最多诊断前六条合规 firing，混合通知中的 resolved 仅登记，最多展示六条恢复详情。异常或未知目标按 ignored 退出。10 次工具调用是提示词预算，实际以运行轨迹为准。知识检索为空与节点连接失败不同，插件、模型、知识库连接异常可导致工作流失败。指标不能还原请求级日志或确认全部用户影响。知识库原文中的人工操作仅作参考。未配置日志查询、自动修复和额外告警规则。
+## 四、首次验证：后端未就绪
+
+此场景只改变就绪状态，便于区分服务采集正常与应用未就绪。
+
+```bash
+sh scripts/inject-fault.sh backend-01 unready 300
+```
+
+`300` 为故障持续秒数。保持流量运行，按下表逐项核对。
+
+| 位置              | 预期结果                                                     |
+| ----------------- | ------------------------------------------------------------ |
+| Prometheus 指标   | backend-01 的 ready 降为 0，up 仍为 1。backend-02 保持正常   |
+| Prometheus Alerts | LabBackendUnready 从 Pending 转为 Firing                     |
+| Alertmanager      | 收到对应实例的告警，匹配 Nginx receiver                      |
+| Dify 运行日志     | Code 输出 `alert_status=firing`，条件分支进入知识检索        |
+| 知识检索和 Agent  | 检索结果包含 RB-004，工具记录中有两个后端的实际指标          |
+| 诊断报告          | 定位到 backend-01，说明未就绪与采集失败的区别，列出支持结论的指标值 |
+
+查看告警状态可用以下 PromQL。
+
+```promql
+ALERTS{alertname=~"Lab.*",alertstate=~"pending|firing"}
+```
+
+记录诊断结果后，可提前恢复故障。
+
+```bash
+sh scripts/control.sh backend-01 reset '{}'
+sh scripts/status.sh
+```
+
+确认 ready 恢复为 1，告警退出 Firing。若本批事件只有恢复通知，Dify 应走「恢复或忽略」分支，输出 `event_status=resolved`，跳过知识检索和 Agent。若同批仍有有效 firing 告警，工作流会继续诊断这些告警。
+
+## 五、对照实验：同一高延迟告警的两种原因
+
+先执行实验 A，记录诊断报告并恢复。等两分钟统计窗口内的异常样本退出、指标恢复正常且告警解除后，再执行实验 B。
+
+### 实验 A：应用处理缓慢
+
+```bash
+sh scripts/inject-fault.sh backend-01 slow 300
+```
+
+### 实验 B：模拟下游依赖缓慢
+
+```bash
+sh scripts/inject-fault.sh backend-01 db-slow 300
+```
+
+两个实验均可能触发 `LabHighLatency`。检查是否召回 RB-008 与 RB-010，并确认 Agent 对照了同一时间段的请求量和两类延迟。
+
+| 证据                | slow         | db-slow      |
+| ------------------- | ------------ | ------------ |
+| backend-01 应用 P95 | 升高         | 通常升高     |
+| backend-01 依赖 P95 | 接近基线     | 升高         |
+| backend-02          | 作为正常对照 | 作为正常对照 |
+| 优先排查方向        | 应用内部处理 | 下游依赖调用 |
+
+依次查询已完成请求速率、应用 P95 和依赖 P95。两个 P95 的单位均为秒。
+
+```promql
+sum by (instance) (
+  rate(mock_http_requests_total{job="mock-backend",nginx_instance="nginx-01"}[2m])
+)
+```
+
+```promql
+histogram_quantile(0.95,
+  sum by (instance, le) (
+    rate(mock_http_request_duration_seconds_bucket{job="mock-backend",nginx_instance="nginx-01"}[2m])
+  )
+)
+```
+
+```promql
+histogram_quantile(0.95,
+  sum by (instance, le) (
+    rate(mock_dependency_duration_seconds_bucket{job="mock-backend",nginx_instance="nginx-01"}[2m])
+  )
+)
+```
+
+两个 P95 不能直接相减来计算应用自身耗时。若请求尚未完成、样本不足或返回 NaN，应在报告中注明证据不足。若诊断时故障已恢复，使用 `range_query` 回查告警发生时段。
+
+每轮结束后执行以下命令。
+
+```bash
+sh scripts/control.sh backend-01 reset '{}'
+```
+
+## 六、其他故障场景
+
+### 6.1 服务与采集异常
+
+先用 `docker compose config --services` 核对服务名。下表每行是一次独立实验，停止的服务需要手动启动。
+
+| 注入命令                             | 预期告警与 Runbook           | 关键证据                                          | 恢复命令                              |
+| ------------------------------------ | ---------------------------- | ------------------------------------------------- | ------------------------------------- |
+| `docker compose stop nginx`          | LabNginxScrapeFailed，RB-001 | Exporter 可采集时 nginx_up 为 0，结合入口探针复核 | `docker compose start nginx`          |
+| `docker compose stop nginx-exporter` | LabTargetDown，RB-002        | Exporter 的 up 为 0，业务探针仍可能正常           | `docker compose start nginx-exporter` |
+| `docker compose stop backend-01`     | LabTargetDown，RB-003        | 对比两个后端的 up 与业务探针                      | `docker compose start backend-01`     |
+
+单独出现 `up=0` 只能说明采集失败。判断业务是否中断还需结合 `probe_success`、`probe_http_status_code` 和其他实例的状态。
+
+### 6.2 应用错误、依赖异常与超时
+
+| 注入命令                                                 | 预期告警或现象                            | 诊断重点                                                     |
+| -------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| `sh scripts/inject-fault.sh backend-01 intermittent 300` | LabHighErrors                             | 5xx 比例升高，依赖仍可用。对照 RB-007、RB-009                |
+| `sh scripts/inject-fault.sh backend-01 db-down 300`      | LabDependencyDown，可能伴随 LabHighErrors | 依赖可用性降为 0，检查 503 是否同步增加。对照 RB-009、RB-007 |
+| `sh scripts/inject-fault.sh backend-01 timeout 300`      | 可能出现 504 或高延迟                     | 对照 RB-006、RB-008，核实探针状态码与时延                    |
+
+查询模拟依赖可用性和各实例的 5xx 比例。
+
+```promql
+mock_dependency_up{job="mock-backend",nginx_instance="nginx-01"}
+```
+
+```promql
+sum by (instance) (
+  rate(mock_http_requests_total{job="mock-backend",nginx_instance="nginx-01",status=~"5.."}[2m])
+)
+/
+sum by (instance) (
+  rate(mock_http_requests_total{job="mock-backend",nginx_instance="nginx-01"}[2m])
+)
+```
+
+若要复现上游端口错误引起的 502，参阅 [Nginx 实验说明](../../nginx/README.md) 和 [Runbook 实验说明](../../nginx-runbooks/README.md)。改动前备份配置，结束后恢复原文件并检查配置生效。
+
+R1 未单独匹配 HTTP 502 或 504 告警名。出现这些响应时，只有同时满足工作流支持的告警规则，才会进入诊断分支。探针状态码 0 不能当作 504。未接入日志时，网关错误的具体原因可能仍需人工确认。
+
+## 七、未触发或诊断异常时如何定位
+
+先确定最后一个正常环节。状态类告警可先观察 30～90 秒，延迟和错误率类可先观察 1～3 分钟。实际耗时取决于抓取周期、规则评估周期、持续时间 `for`、统计窗口及 Alertmanager 的分组等待时间。以 [指标说明](../../nginx/docs/metrics.md) 和运行中的规则为准。
+
+| 现象                                 | 检查方法                                                     |
+| ------------------------------------ | ------------------------------------------------------------ |
+| 指标无变化                           | 核对注入实例、故障剩余时间、流量和 Targets。区分空结果、零值和 NaN |
+| 指标异常但未 Firing                  | 在 Rules 页面执行实际规则表达式，检查阈值、请求量和持续时间  |
+| 已 Firing，Alertmanager 没有告警     | 检查 Prometheus 的 Alertmanager 发现状态和通知错误           |
+| Alertmanager 有告警，Dify 无运行记录 | 核对路由、静默、抑制、正式 Webhook 地址、网络和通知日志      |
+| Dify 输出 ignored                    | 对照第 1 节检查原始 `alerts[].labels`，尤其是 instance、端口和聚合后丢失的标签 |
+| 已进入诊断分支，未检索到手册         | 复制 Code 输出的 `rag_query` 做召回测试，核对知识库绑定、索引和阈值 |
+| 有诊断文本但缺少真实指标             | 查看 Agent 工具调用参数及返回值，核对 MCP 访问的 Prometheus 实例、时间窗和标签 |
+| 未收到恢复事件                       | 检查告警是否真正解除、receiver 是否启用恢复通知及分组通知时间 |
+
+Webhook 返回 HTTP 2xx 仅表示请求被接收。验收时应能从同一条告警的实例、时间和指纹追溯到工作流运行记录，并在 Prometheus 中复核报告引用的指标。
+
+## 八、清理与验收
+
+先启动本轮手动停止的服务，恢复人工改过的 Nginx 配置，再清除模拟故障。
+
+```bash
+sh scripts/reset-fault.sh
+sh scripts/status.sh
+sh scripts/check.sh
+```
+
+保留流量至少一个完整统计窗口，确认以下各项后再停止流量。
+
+- [ ] 两个后端均恢复就绪，入口和指标采集正常。
+- [ ] 实验告警已解除，恢复通知进入正确分支。
+- [ ] 诊断报告标明受影响实例、证据时间、指标值和仍需核实的事项。
+- [ ] 两次高延迟实验的结论能由不同的依赖延迟证据解释。
+
+```bash
+sh scripts/traffic.sh stop
+```
+
+
+
+
+
