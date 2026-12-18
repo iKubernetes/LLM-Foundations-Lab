@@ -1,6 +1,9 @@
 groups:
 - name: nginx-lab
   interval: 15s
+  labels:
+    diagnosis_target: nginx
+
   rules:
   - alert: LabTargetDown
     expr: up{job=~"nginx|mock-backend",project="agenticops"} == 0
